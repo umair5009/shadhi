@@ -6,6 +6,16 @@ import { setSessionExpiredHandler } from '@/api/client';
 const AuthContext = createContext(null);
 const ME_KEY = ['auth', 'me'];
 
+/**
+ * Drops every cached query of the previous session and sets the signed-in profile (or null).
+ * The `me` query is updated in place, not removed: `queryClient.clear()` would detach this provider's
+ * observer from it, so the UI would keep showing the old user after sign-out.
+ */
+function switchSession(queryClient, profile) {
+  queryClient.removeQueries({ predicate: (query) => !(query.queryKey[0] === ME_KEY[0] && query.queryKey[1] === ME_KEY[1]) });
+  queryClient.setQueryData(ME_KEY, profile);
+}
+
 /** Signed-in user, their permissions and their business profile (currency, timezone…). */
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
@@ -41,14 +51,12 @@ export function AuthProvider({ children }) {
     canAny: (...list) => list.some((permission) => permissions.has(permission)),
     async login(credentials) {
       const next = await authApi.login(credentials);
-      queryClient.clear();
-      queryClient.setQueryData(ME_KEY, next);
+      switchSession(queryClient, next);
       return next;
     },
     async logout() {
       await authApi.logout().catch(() => {});
-      queryClient.clear();
-      queryClient.setQueryData(ME_KEY, null);
+      switchSession(queryClient, null);
     },
     refreshProfile: () => queryClient.invalidateQueries({ queryKey: ME_KEY }),
   };
