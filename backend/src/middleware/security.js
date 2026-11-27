@@ -6,6 +6,8 @@ const limiterDefaults = {
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   skip: () => env.isTest,
+  // Vercel's rewrite proxy adds an RFC 7239 `Forwarded` header; client IPs come from X-Forwarded-For via `trust proxy`.
+  validate: { forwardedHeader: false },
   handler: (_req, res, _next, options) =>
     res.status(options.statusCode).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment and try again.' } }),
 };

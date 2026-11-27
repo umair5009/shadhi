@@ -5,7 +5,26 @@ import { RootLayout } from './RootLayout';
 import { RequireAuth, RedirectIfAuthenticated, RequirePermission, HomeRoute } from './guards';
 
 // Pages are loaded on demand so the first screen stays fast.
-const page = (loader, name) => lazy(() => loader().then((module) => ({ default: module[name] })));
+// After a redeploy, an open tab still references the previous build's chunk names, which no longer exist.
+// Reload once to pick up the new build instead of leaving navigation broken.
+const RELOAD_KEY = 'chunk-reload';
+const page = (loader, name) =>
+  lazy(() =>
+    loader().then(
+      (module) => {
+        sessionStorage.removeItem(RELOAD_KEY);
+        return { default: module[name] };
+      },
+      (error) => {
+        if (!sessionStorage.getItem(RELOAD_KEY)) {
+          sessionStorage.setItem(RELOAD_KEY, '1');
+          window.location.reload();
+          return new Promise(() => {});
+        }
+        throw error;
+      },
+    ),
+  );
 
 const LoginPage = page(() => import('@/features/auth/AuthPages'), 'LoginPage');
 const ForgotPasswordPage = page(() => import('@/features/auth/AuthPages'), 'ForgotPasswordPage');
