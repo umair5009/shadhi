@@ -102,7 +102,7 @@ function RoleEditor({ role, catalog, onDeleted }) {
     setSaving(true);
     try {
       await rolesApi.update(role._id, { permissions: draft });
-      await queryClient.invalidateQueries({ queryKey: ['roles'] });
+      queryClient.invalidateQueries({ queryKey: ['roles'] });
       await refreshProfile();
       toast.success(`${role.name} permissions saved — users with this role see the change right away`);
     } catch (error) {

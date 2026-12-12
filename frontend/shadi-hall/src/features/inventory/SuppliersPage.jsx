@@ -56,7 +56,7 @@ function SupplierDialogBody({ onClose, supplier }) {
     try {
       if (isEdit) await inventoryApi.updateSupplier(supplier._id, values);
       else await inventoryApi.createSupplier(values);
-      await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
       toast.success(isEdit ? 'Supplier updated' : `${values.name} added`);
       onClose();
     } catch (error) {

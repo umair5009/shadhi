@@ -53,7 +53,7 @@ function CustomerFormBody({ onClose, customer, initialValues, onSaved, onUseExis
     setDuplicate(null);
     try {
       const response = isEdit ? await customersApi.update(customer._id, values) : await customersApi.create(values);
-      await queryClient.invalidateQueries({ queryKey: ['customers'] });
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
       toast.success(isEdit ? 'Customer updated' : `${response.data.fullName} added`);
       onSaved?.(response.data);
       close();

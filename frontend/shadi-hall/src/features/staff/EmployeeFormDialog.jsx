@@ -50,7 +50,7 @@ function EmployeeFormBody({ onClose, employee, onSaved }) {
   const onSubmit = form.handleSubmit(async (values) => {
     try {
       const response = isEdit ? await staffApi.update(employee._id, values) : await staffApi.create(values);
-      await queryClient.invalidateQueries({ queryKey: ['staff'] });
+      queryClient.invalidateQueries({ queryKey: ['staff'] });
       toast.success(isEdit ? 'Employee updated' : `${response.data.name} added (${response.data.employeeCode})`);
       onSaved?.(response.data);
       onClose();

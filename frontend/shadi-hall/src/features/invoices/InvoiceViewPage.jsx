@@ -198,7 +198,7 @@ export function InvoiceViewPage() {
     if (!ok) return;
     try {
       const next = await invoicesApi.create({ booking: invoice.booking._id, replace: true });
-      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
       toast.success(`Invoice ${next.invoiceNumber} issued`);
       navigate(`/invoices/${next._id}`, { replace: true });
     } catch (error) {

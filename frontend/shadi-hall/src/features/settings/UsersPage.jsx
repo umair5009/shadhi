@@ -53,8 +53,8 @@ function UserDialogBody({ onClose, user, roles }) {
     try {
       if (isEdit) await usersApi.update(user._id, values);
       else await usersApi.create(values);
-      await queryClient.invalidateQueries({ queryKey: ['users'] });
-      await queryClient.invalidateQueries({ queryKey: ['roles'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['roles'] });
       toast.success(isEdit ? 'User updated' : `${values.name} can now sign in`);
       onClose();
     } catch (error) {

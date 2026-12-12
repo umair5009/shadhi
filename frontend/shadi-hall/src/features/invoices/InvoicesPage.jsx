@@ -42,7 +42,7 @@ function GenerateInvoiceDialog({ open, onClose }) {
     setBusy(true);
     try {
       const invoice = await invoicesApi.create({ booking: booking._id, replace });
-      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
       toast.success(`Invoice ${invoice.invoiceNumber} issued`);
       close();
       navigate(`/invoices/${invoice._id}`);

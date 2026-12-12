@@ -30,7 +30,7 @@ export function SystemSettingsPage() {
   const onSubmit = form.handleSubmit(async (values) => {
     try {
       await settingsApi.updateSystem({ ...values, booking: { ...values.booking, bufferMinutes: Number(values.booking.bufferMinutes) } });
-      await queryClient.invalidateQueries({ queryKey: ['settings'] });
+      queryClient.invalidateQueries({ queryKey: ['settings'] });
       await refreshProfile();
       toast.success('System settings saved');
     } catch (error) {

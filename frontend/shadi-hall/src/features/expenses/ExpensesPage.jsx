@@ -53,7 +53,7 @@ function ExpenseDetailDialog({ expenseId, onClose, onEdit }) {
     setUploading(true);
     try {
       await expensesApi.setReceipt(expenseId, file);
-      await queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['expenses'] });
       toast.success('Receipt attached');
     } catch (error) {
       toast.error(error.message);

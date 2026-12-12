@@ -135,7 +135,7 @@ function PackageFormBody({ onClose, pkg }) {
       const body = { ...values, minGuests: values.minGuests ?? 0, items };
       if (isEdit) await menuApi.updatePackage(pkg._id, body);
       else await menuApi.createPackage(body);
-      await queryClient.invalidateQueries({ queryKey: ['menu'] });
+      queryClient.invalidateQueries({ queryKey: ['menu'] });
       toast.success(isEdit ? 'Package updated' : `${values.name} package created`);
       onClose();
     } catch (error) {

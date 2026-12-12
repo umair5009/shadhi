@@ -50,7 +50,7 @@ function HallFormBody({ onClose, hall, onSaved }) {
     const body = { ...values, hourlyPrice: values.hourlyPrice === '' ? 0 : values.hourlyPrice };
     try {
       const response = isEdit ? await hallsApi.update(hall._id, body) : await hallsApi.create(body);
-      await queryClient.invalidateQueries({ queryKey: ['halls'] });
+      queryClient.invalidateQueries({ queryKey: ['halls'] });
       toast.success(isEdit ? 'Hall updated' : `${response.data.name} added`);
       onSaved?.(response.data);
       onClose();

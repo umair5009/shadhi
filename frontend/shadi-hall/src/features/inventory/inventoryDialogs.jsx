@@ -64,7 +64,7 @@ function InventoryItemBody({ onClose, item, onSaved }) {
     const body = { ...rest, costPerUnit: values.costPerUnit === '' ? 0 : values.costPerUnit, supplier: values.supplier || null };
     try {
       const response = isEdit ? await inventoryApi.updateItem(item._id, body) : await inventoryApi.createItem({ ...body, openingQuantity: openingQuantity ?? 0 });
-      await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
       toast.success(isEdit ? 'Item updated' : `${response.data.name} added`);
       onSaved?.(response.data);
       onClose();

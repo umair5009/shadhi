@@ -62,7 +62,7 @@ function LogoCard({ settings, canEdit }) {
     setBusy(true);
     try {
       await action();
-      await queryClient.invalidateQueries({ queryKey: ['settings'] });
+      queryClient.invalidateQueries({ queryKey: ['settings'] });
       await refreshProfile();
       toast.success(message);
     } catch (error) {
@@ -128,7 +128,7 @@ export function BusinessSettingsPage() {
   const onSubmit = form.handleSubmit(async (values) => {
     try {
       await settingsApi.updateBusiness(values);
-      await queryClient.invalidateQueries({ queryKey: ['settings'] });
+      queryClient.invalidateQueries({ queryKey: ['settings'] });
       await refreshProfile();
       toast.success('Business settings saved');
     } catch (error) {

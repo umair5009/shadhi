@@ -58,7 +58,7 @@ function DishFormBody({ onClose, dish, categories, defaultCategory }) {
     try {
       const response = isEdit ? await menuApi.updateItem(dish._id, body) : await menuApi.createItem(body);
       if (image) await menuApi.setItemImage(response.data._id, image);
-      await queryClient.invalidateQueries({ queryKey: ['menu'] });
+      queryClient.invalidateQueries({ queryKey: ['menu'] });
       toast.success(isEdit ? 'Dish updated' : `${response.data.name} added to the menu`);
       onClose();
     } catch (error) {

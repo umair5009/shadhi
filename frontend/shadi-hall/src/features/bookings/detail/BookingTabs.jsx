@@ -403,7 +403,7 @@ export function InvoicesTab({ booking }) {
     setCreating(true);
     try {
       const invoice = await invoicesApi.create({ booking: booking._id, replace: Boolean(current) });
-      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
       toast.success(`Invoice ${invoice.invoiceNumber} issued`);
       navigate(`/invoices/${invoice._id}`);
     } catch (error) {

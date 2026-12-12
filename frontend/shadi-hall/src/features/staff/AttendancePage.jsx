@@ -55,7 +55,7 @@ function AttendanceSheet({ date, data }) {
     setSaving(true);
     try {
       await staffApi.saveAttendance({ date, entries });
-      await queryClient.invalidateQueries({ queryKey: ['staff'] });
+      queryClient.invalidateQueries({ queryKey: ['staff'] });
       toast.success(`Attendance saved for ${formatDate(date, 'd MMM')}`);
     } catch (error) {
       toast.error(error.message);

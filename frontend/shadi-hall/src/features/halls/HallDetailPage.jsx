@@ -51,7 +51,7 @@ export function HallDetailPage() {
     setUploading(true);
     try {
       await hallsApi.addImages(id, [...files]);
-      await queryClient.invalidateQueries({ queryKey: ['halls'] });
+      queryClient.invalidateQueries({ queryKey: ['halls'] });
       toast.success('Photos added');
     } catch (error) {
       toast.error(error.message);

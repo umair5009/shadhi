@@ -88,8 +88,10 @@ export function useApiMutation(mutationFn, { success, invalidate = [], onSuccess
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: async (data, variables) => {
-      await Promise.all(invalidate.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    onSuccess: (data, variables) => {
+      // Refetch affected lists in the background. Awaiting here would keep the mutation (and the submit button)
+      // pending for a second full round trip after the save has already succeeded.
+      for (const queryKey of invalidate) queryClient.invalidateQueries({ queryKey });
       if (success) toast.success(typeof success === 'function' ? success(data, variables) : success);
       for (const warning of data?.meta?.warnings ?? []) toast.warning(warning);
       onSuccess?.(data, variables);
