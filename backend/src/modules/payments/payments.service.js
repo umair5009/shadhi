@@ -28,9 +28,11 @@ async function get(ctx, id) {
 
 /** Fresh booking + its ledger totals. Must be called while holding the booking lock. */
 async function loadBookingState(ctx, bookingId) {
-  const booking = await Booking.findOne({ _id: bookingId, organizationId: ctx.organizationId }).populate('customer', 'fullName phone').lean();
+  const [booking, collected] = await Promise.all([
+    Booking.findOne({ _id: bookingId, organizationId: ctx.organizationId }).populate('customer', 'fullName phone').lean(),
+    collectedFor(ctx.organizationId, bookingId),
+  ]);
   if (!booking) throw invalid('booking', 'Choose a valid booking');
-  const collected = await collectedFor(ctx.organizationId, booking._id);
   return { booking, current: computeFinancials(booking, collected).totals };
 }
 
@@ -85,13 +87,14 @@ async function receive(ctx, input) {
     return { ...created, booking };
   });
 
-  await recordAudit(ctx, {
+  const audited = recordAudit(ctx, { // never rejects; awaited together with the final read below
     action: 'payment.received',
     entity: { kind: 'payment', id: payment._id, label: payment.receiptNumber },
     summary: `Received ${formatMoney(payment.amount, currency)} (${labelOf(PAYMENT_METHODS, payment.method)}) from ${booking.customer.fullName} for ${booking.bookingNumber}`,
     after: { receiptNumber: payment.receiptNumber, booking: booking.bookingNumber, type: payment.type, amount: payment.amount, method: payment.method },
   });
-  return get(ctx, payment._id);
+  const [result] = await Promise.all([get(ctx, payment._id), audited]);
+  return result;
 }
 
 /** Returns money to the customer. Cannot exceed what they have paid (net of earlier refunds). */
@@ -113,13 +116,14 @@ async function refund(ctx, input) {
     return { ...created, booking };
   });
 
-  await recordAudit(ctx, {
+  const audited = recordAudit(ctx, { // never rejects; awaited together with the final read below
     action: 'payment.refunded',
     entity: { kind: 'payment', id: payment._id, label: payment.receiptNumber },
     summary: `Refunded ${formatMoney(payment.amount, currency)} to ${booking.customer.fullName} for ${booking.bookingNumber}: ${input.notes}`,
     after: { receiptNumber: payment.receiptNumber, booking: booking.bookingNumber, amount: payment.amount, method: payment.method },
   });
-  return get(ctx, payment._id);
+  const [result] = await Promise.all([get(ctx, payment._id), audited]);
+  return result;
 }
 
 /** Marks a payment entered by mistake as void. The record stays; it no longer counts towards totals. */
@@ -138,12 +142,13 @@ async function voidPayment(ctx, id, { reason }) {
   });
 
   const { currency } = await getBusinessSettings(ctx.organizationId);
-  await recordAudit(ctx, {
+  const audited = recordAudit(ctx, { // never rejects; awaited together with the final read below
     action: 'payment.voided',
     entity: { kind: 'payment', id: payment._id, label: payment.receiptNumber },
     summary: `Voided ${payment.type === 'refund' ? 'refund' : 'payment'} ${payment.receiptNumber} of ${formatMoney(payment.amount, currency)} on ${booking?.bookingNumber}: ${reason}`,
   });
-  return get(ctx, payment._id);
+  const [result] = await Promise.all([get(ctx, payment._id), audited]);
+  return result;
 }
 
 async function buildFilter(ctx, query) {

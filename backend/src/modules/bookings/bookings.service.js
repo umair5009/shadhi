@@ -214,7 +214,7 @@ async function create(ctx, input) {
     await assertNoConflictAfterWrite(ctx, booking, settings, () => Booking.deleteOne({ _id: booking._id }));
   }
 
-  await recordAudit(ctx, {
+  const audited = recordAudit(ctx, { // never rejects; awaited together with the final read below
     action: 'booking.created',
     entity: { kind: 'booking', id: booking._id, label: bookingNumber },
     summary: `New ${labelOf(EVENT_TYPES, booking.eventType)} booking ${bookingNumber} for ${customer.fullName} at ${hall.name} on ${formatDateOnly(booking.eventDate)} (${formatMoney(totals.grandTotal, business.currency)})`,
@@ -224,16 +224,21 @@ async function create(ctx, input) {
     await paymentsService.receive(ctx, { booking: booking._id, type: 'advance', ...input.advancePayment });
   }
 
-  return { booking: await get(ctx, booking._id), warnings };
+  const [result] = await Promise.all([get(ctx, booking._id), audited]);
+  return { booking: result, warnings };
 }
 
 async function applyUpdate(ctx, id, input) {
-  const booking = await Booking.findOne({ _id: id, organizationId: ctx.organizationId });
+  // Independent reads, fetched together (we hold the booking lock, so the ledger can't change in between).
+  const [booking, collected, settings, business] = await Promise.all([
+    Booking.findOne({ _id: id, organizationId: ctx.organizationId }),
+    collectedFor(ctx.organizationId, String(id)),
+    getSystemSettings(ctx.organizationId),
+    getBusinessSettings(ctx.organizationId),
+  ]);
   if (!booking) throw ApiError.notFound('Booking');
   if (booking.status === 'cancelled') throw ApiError.badRequest('A cancelled booking cannot be edited. Reinstate it first.');
 
-  const [settings, business] = await Promise.all([getSystemSettings(ctx.organizationId), getBusinessSettings(ctx.organizationId)]);
-  const collected = await collectedFor(ctx.organizationId, booking._id);
   const hasPayments = collected.paid > 0 || collected.refunded > 0;
   const warnings = [];
 
@@ -326,14 +331,15 @@ async function applyUpdate(ctx, id, input) {
     });
   }
 
-  await recordAudit(ctx, {
+  const audited = recordAudit(ctx, { // never rejects; awaited together with the final read below
     action: 'booking.updated',
     entity: { kind: 'booking', id: booking._id, label: booking.bookingNumber },
     summary: `Updated booking ${booking.bookingNumber}`,
     before,
     after: auditFields(booking.toObject()),
   });
-  return { booking: await get(ctx, booking._id), warnings };
+  const [result] = await Promise.all([get(ctx, booking._id), audited]);
+  return { booking: result, warnings };
 }
 
 async function applyStatusChange(ctx, id, { status, note, reason }) {
@@ -380,14 +386,15 @@ async function applyStatusChange(ctx, id, { status, note, reason }) {
   }
 
   const verb = { confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', tentative: 'Marked as tentative', inquiry: 'Moved back to inquiry' }[status];
-  await recordAudit(ctx, {
+  const audited = recordAudit(ctx, { // never rejects; awaited together with the final read below
     action: `booking.${status}`,
     entity: { kind: 'booking', id: booking._id, label: booking.bookingNumber },
     summary: `${verb} booking ${booking.bookingNumber} for ${booking.customer.fullName}${reason ? ` — ${reason}` : ''}`,
     before: { status: from },
     after: { status },
   });
-  return get(ctx, booking._id);
+  const [result] = await Promise.all([get(ctx, booking._id), audited]);
+  return result;
 }
 
 /** Edits a booking. Runs under the booking lock so a concurrent payment can't slip under a reduced total. */

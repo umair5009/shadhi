@@ -1,10 +1,13 @@
+const { Types } = require('mongoose');
 const { Booking, Payment } = require('../../models');
 const { calculateBookingTotals } = require('../../config/shared');
 
 /** Sums non-voided payments and refunds for one booking straight from the payment ledger. */
 async function collectedFor(organizationId, bookingId) {
+  // Aggregation does not cast like find() does, so accept an id string as well.
+  const booking = typeof bookingId === 'string' ? new Types.ObjectId(bookingId) : bookingId;
   const [row] = await Payment.aggregate([
-    { $match: { organizationId, booking: bookingId, void: { $exists: false } } },
+    { $match: { organizationId, booking, void: { $exists: false } } },
     {
       $group: {
         _id: null,
@@ -28,9 +31,12 @@ function computeFinancials(booking, collected) {
  * @returns {Promise<object>} the updated booking (lean)
  */
 async function refreshBookingFinancials(organizationId, bookingId) {
-  const booking = await Booking.findOne({ _id: bookingId, organizationId }).lean();
+  // Independent reads: run them together rather than one after the other.
+  const [booking, collected] = await Promise.all([
+    Booking.findOne({ _id: bookingId, organizationId }).lean(),
+    collectedFor(organizationId, bookingId),
+  ]);
   if (!booking) return null;
-  const collected = await collectedFor(organizationId, booking._id);
   const { totals, paymentStatus } = computeFinancials(booking, collected);
   return Booking.findOneAndUpdate(
     { _id: booking._id, organizationId },

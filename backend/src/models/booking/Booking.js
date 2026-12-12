@@ -92,6 +92,8 @@ bookingSchema.plugin(tenantPlugin);
 bookingSchema.index({ organizationId: 1, bookingNumber: 1 }, { unique: true });
 bookingSchema.index({ organizationId: 1, hall: 1, startAt: 1, endAt: 1 });
 bookingSchema.index({ organizationId: 1, eventDate: 1 });
+// Bookings list: default sort by event start across all halls.
+bookingSchema.index({ organizationId: 1, startAt: -1 });
 bookingSchema.index({ organizationId: 1, customer: 1, eventDate: -1 });
 bookingSchema.index({ organizationId: 1, status: 1, eventDate: 1 });
 bookingSchema.index({ organizationId: 1, paymentStatus: 1 });

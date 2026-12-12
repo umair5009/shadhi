@@ -1,4 +1,5 @@
-const { User } = require('../models');
+const { Types } = require('mongoose');
+const { User, Role } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { ACCESS_COOKIE, verifyAccessToken } = require('../services/tokens');
 const { SUPER_ADMIN_ROLE_KEY, ALL_PERMISSIONS } = require('../config/permissions');
@@ -31,6 +32,23 @@ function buildContext(user, sessionId, req) {
   };
 }
 
+/**
+ * The user with their role, in ONE database round trip ($lookup) instead of findOne + populate (two). This runs on
+ * every authenticated request, so the saved round trip is felt everywhere.
+ */
+async function loadActiveUser(payload) {
+  if (!Types.ObjectId.isValid(payload.sub) || !Types.ObjectId.isValid(payload.org)) return null;
+  const [user] = await User.aggregate([
+    { $match: { _id: new Types.ObjectId(payload.sub), organizationId: new Types.ObjectId(payload.org), isActive: true } },
+    { $limit: 1 },
+    // Aggregation ignores `select: false`, so secrets are removed explicitly.
+    { $project: { passwordHash: 0, resetTokenHash: 0, resetTokenExpiresAt: 0 } },
+    { $lookup: { from: Role.collection.name, localField: 'role', foreignField: '_id', as: 'role' } },
+    { $set: { role: { $first: '$role' } } },
+  ]);
+  return user ?? null;
+}
+
 /** Verifies the access token and loads the user fresh, so deactivation and permission changes apply immediately. */
 async function authenticate(req, _res, next) {
   const token = readToken(req);
@@ -44,7 +62,7 @@ async function authenticate(req, _res, next) {
     throw ApiError.unauthorized();
   }
 
-  const user = await User.findOne({ _id: payload.sub, organizationId: payload.org, isActive: true }).populate('role').lean();
+  const user = await loadActiveUser(payload);
   if (!user || !user.role) throw ApiError.unauthorized();
 
   // Tokens issued before a password change are no longer valid.
