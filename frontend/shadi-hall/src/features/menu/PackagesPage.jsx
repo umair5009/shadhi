@@ -15,13 +15,14 @@ import { Card } from '@/components/ui/Card';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Dialog } from '@/components/ui/Dialog';
-import { EmptyState, QueryBoundary, Spinner } from '@/components/ui/Feedback';
-import { Segmented, SearchInput } from '@/components/ui/Controls';
-import { MoneyInput, Checkbox } from '@/components/form/Field';
+import { EmptyState, QueryBoundary } from '@/components/ui/Feedback';
+import { Checkbox } from '@/components/form/Field';
 import { MoneyField, NumberField, SelectField, SwitchField, TextField, TextareaField } from '@/components/form/FormFields';
 import { applyServerErrors } from '@/components/form/serverErrors';
 import { useConfirm } from '@/components/ui/ConfirmProvider';
 import { requiredText, optionalText, money } from '@/lib/validation';
+import { DishPicker } from './DishPicker';
+import { useAllDishes } from './queries';
 
 const schema = z.object({
   name: requiredText('Package name', 80),
@@ -32,75 +33,6 @@ const schema = z.object({
   isActive: z.boolean(),
 });
 
-/** Every dish on the menu (all pages), for building packages. */
-async function fetchAllDishes() {
-  const dishes = [];
-  for (let page = 1; ; page += 1) {
-    const response = await menuApi.items({ page, limit: 100, sort: 'name' });
-    dishes.push(...response.data);
-    if (page >= response.meta.totalPages) return dishes;
-  }
-}
-
-const INCLUSION = [
-  { value: 'none', label: 'No' },
-  { value: 'included', label: 'Included' },
-  { value: 'optional', label: 'Optional' },
-];
-
-function DishSelector({ selection, onChange }) {
-  const money = useMoney();
-  const [q, setQ] = useState('');
-  const dishes = useQuery({ queryKey: ['menu', 'items', 'all'], queryFn: fetchAllDishes, staleTime: 60 * 1000 });
-  if (dishes.isLoading) return <Spinner />;
-  const filtered = (dishes.data ?? []).filter((dish) => !q || dish.name.toLowerCase().includes(q.toLowerCase()) || dish.category?.name.toLowerCase().includes(q.toLowerCase()));
-  const groups = filtered.reduce((map, dish) => {
-    const key = dish.category?.name ?? 'Other';
-    map.set(key, [...(map.get(key) ?? []), dish]);
-    return map;
-  }, new Map());
-  const chosen = Object.values(selection).filter((entry) => entry.state !== 'none');
-
-  return (
-    <div className="stack stack--sm">
-      <div className="row row--between">
-        <span className="field__label">
-          Dishes · {chosen.filter((entry) => entry.state === 'included').length} included, {chosen.filter((entry) => entry.state === 'optional').length} optional
-        </span>
-        <div style={{ width: 260 }}>
-          <SearchInput value={q} onChange={setQ} placeholder="Find a dish" delay={100} />
-        </div>
-      </div>
-      <div className="dish-selector">
-        {[...groups.entries()].map(([category, list]) => (
-          <div key={category}>
-            <div className="dish-selector__category">{category}</div>
-            {list.map((dish) => {
-              const entry = selection[dish._id] ?? { state: 'none', extraPrice: 0 };
-              return (
-                <div key={dish._id} className={`dish-selector__row${entry.state !== 'none' ? ' dish-selector__row--on' : ''}`}>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="table-primary truncate">{dish.name}</div>
-                    <div className="table-secondary">{money.format(dish.price)} on its own</div>
-                  </div>
-                  <Segmented label={`${dish.name} in package`} options={INCLUSION} value={entry.state} onChange={(state) => onChange({ ...selection, [dish._id]: { ...entry, state, extraPrice: state === 'optional' && !entry.extraPrice ? dish.price : entry.extraPrice } })} />
-                  {entry.state === 'optional' ? (
-                    <div style={{ width: 150 }}>
-                      <MoneyInput aria-label={`Extra price for ${dish.name}`} value={entry.extraPrice} onChange={(value) => onChange({ ...selection, [dish._id]: { ...entry, extraPrice: value === '' ? 0 : value } })} style={{ height: 34 }} />
-                    </div>
-                  ) : (
-                    <div style={{ width: 150 }} />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function PackageFormDialog(props) {
   return props.open ? <PackageFormBody {...props} /> : null;
 }
@@ -109,7 +41,9 @@ function PackageFormBody({ onClose, pkg }) {
   const queryClient = useQueryClient();
   const isEdit = Boolean(pkg);
   const [selection, setSelection] = useState(() =>
-    Object.fromEntries((pkg?.items ?? []).filter((entry) => entry.menuItem).map((entry) => [entry.menuItem._id, { state: entry.isOptional ? 'optional' : 'included', extraPrice: entry.extraPrice }])),
+    (pkg?.items ?? [])
+      .filter((entry) => entry.menuItem)
+      .map(({ menuItem, isOptional, extraPrice }) => ({ id: menuItem._id, name: menuItem.name, price: menuItem.price, isOptional, extraPrice: isOptional ? extraPrice : menuItem.price })),
   );
   const form = useForm({
     resolver: zodResolver(schema),
@@ -124,9 +58,7 @@ function PackageFormBody({ onClose, pkg }) {
   });
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const items = Object.entries(selection)
-      .filter(([, entry]) => entry.state !== 'none')
-      .map(([menuItem, entry]) => ({ menuItem, isOptional: entry.state === 'optional', extraPrice: entry.state === 'optional' ? entry.extraPrice : 0 }));
+    const items = selection.map(({ id, isOptional, extraPrice }) => ({ menuItem: id, isOptional, extraPrice: isOptional ? extraPrice || 0 : 0 }));
     if (!items.some((item) => !item.isOptional)) {
       toast.error('Include at least one dish in the package');
       return;
@@ -171,7 +103,7 @@ function PackageFormBody({ onClose, pkg }) {
             <TextareaField name="description" label="Description" rows={1} className="span-2" />
           </div>
           <SwitchField name="isActive" label="Offer this package for new bookings" />
-          <DishSelector selection={selection} onChange={setSelection} />
+          <DishPicker selection={selection} onChange={setSelection} />
         </form>
       </FormProvider>
     </Dialog>
@@ -240,6 +172,7 @@ export function PackagesPage() {
   const confirm = useConfirm();
   const [dialog, setDialog] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
+  useAllDishes({ enabled: can('menu.manage') }); // warm the cache so the package form opens with dishes ready
   const packages = useQuery({ queryKey: ['menu', 'packages', { includeInactive: showArchived }], queryFn: () => menuApi.packages({ includeInactive: showArchived }) });
   const remove = useApiMutation((id) => menuApi.removePackage(id), {
     success: (result) => (result.archived ? 'Package archived — bookings that use it are unchanged' : 'Package deleted'),

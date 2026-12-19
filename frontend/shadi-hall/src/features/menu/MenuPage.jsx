@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ChefHat, Pencil, Plus, Trash2, UtensilsCrossed, Package } from 'lucide-react';
 import { menuApi } from '@/api/endpoints';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -19,8 +19,11 @@ import { FilterSelect } from '@/components/ui/Filters';
 import { BarList } from '@/components/charts/Charts';
 import { useConfirm } from '@/components/ui/ConfirmProvider';
 import { DishFormDialog } from './DishFormDialog';
+import { useAllDishes, useMenuCategories } from './queries';
+import { filterDishes, paginateLocally } from './dishFilters';
 
 const menuKeys = [['menu']];
+const PAGE_SIZE = 50;
 
 function CategoryManager({ open, onClose, categories }) {
   const confirm = useConfirm();
@@ -110,10 +113,11 @@ export function MenuPage() {
   const [params, setParams] = useListParams({ page: 1 });
   const [dishDialog, setDishDialog] = useState(null);
   const [managing, setManaging] = useState(false);
-  const categories = useQuery({ queryKey: ['menu', 'categories'], queryFn: menuApi.categories });
+  const categories = useMenuCategories();
 
-  const query = { page: params.page, limit: 50, q: params.q, category: params.category, isAvailable: params.isAvailable, sort: params.sort };
-  const items = useQuery({ queryKey: ['menu', 'items', query], queryFn: () => menuApi.items(query), placeholderData: keepPreviousData });
+  // The whole menu is loaded once; search, filters, sorting and paging never call the API.
+  const dishes = useAllDishes();
+  const visible = paginateLocally(filterDishes(dishes.data ?? [], params), params.page, PAGE_SIZE);
   const toggle = useApiMutation(({ id, isAvailable }) => menuApi.updateItem(id, { isAvailable }), { invalidate: menuKeys });
   const remove = useApiMutation((id) => menuApi.removeItem(id), { success: 'Dish deleted', invalidate: menuKeys });
 
@@ -208,7 +212,7 @@ export function MenuPage() {
       <div className="split">
         <Card>
           <div className="toolbar">
-            <SearchInput value={params.q ?? ''} onChange={(q) => setParams({ q })} placeholder="Search dishes or ingredients" />
+            <SearchInput value={params.q ?? ''} onChange={(q) => setParams({ q })} placeholder="Search dishes or ingredients" delay={150} />
             <FilterSelect label="Categories" allLabel="All categories" value={params.category} options={categoryList.map((category) => ({ value: category._id, label: `${category.name} (${category.itemCount})` }))} onChange={(category) => setParams({ category })} />
             <FilterSelect
               label="Availability"
@@ -223,11 +227,11 @@ export function MenuPage() {
           </div>
           <DataTable
             columns={columns}
-            rows={items.data?.data}
-            loading={items.isLoading}
-            refreshing={items.isFetching && !items.isLoading}
-            error={items.error}
-            onRetry={() => items.refetch()}
+            rows={dishes.data && visible.rows}
+            loading={dishes.isLoading}
+            refreshing={dishes.isFetching && !dishes.isLoading}
+            error={dishes.data ? null : dishes.error}
+            onRetry={() => dishes.refetch()}
             sort={params.sort}
             onSortChange={(sort) => setParams({ sort })}
             onRowClick={canManage ? (row) => setDishDialog({ dish: row }) : undefined}
@@ -237,7 +241,7 @@ export function MenuPage() {
               </EmptyState>
             }
           />
-          <Pagination meta={items.data?.meta} onPageChange={(page) => setParams({ page })} />
+          <Pagination meta={visible.meta} onPageChange={(page) => setParams({ page })} />
         </Card>
         <aside className="stack">
           <PopularDishes />
